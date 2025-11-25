@@ -50,6 +50,13 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
 class ApplicationCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating applications."""
+    job_id = serializers.IntegerField(required=True)
+    cv_id = serializers.IntegerField(required=True)
+    status = serializers.ChoiceField(choices=Application.STATUS_CHOICES, default='draft', required=False)
+    application_date = serializers.DateField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    follow_up_date = serializers.DateField(required=False, allow_null=True)
+    
     class Meta:
         model = Application
         fields = ['job_id', 'cv_id', 'status', 'application_date', 'notes', 'follow_up_date']

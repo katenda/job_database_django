@@ -145,16 +145,30 @@ class CVViewSet(viewsets.ModelViewSet):
                 job_data = match.get('job', {})
                 # Convert job dict to proper format
                 job_id = job_data.get('id') if job_data else None
+                matched_skills = match.get('matched_skills', [])
+                score = match.get('score', 0.0)
+                score_breakdown = match.get('score_breakdown', {
+                    'skill_matches': 0.0,
+                    'title_keywords': 0.0,
+                    'description_keywords': 0.0,
+                    'company_match': 0.0
+                })
+                
                 formatted_matches.append({
                     'job_id': job_id,
                     'job_title': job_data.get('title', '') if job_data else '',
                     'company_name': job_data.get('company_name', '') if job_data else '',
                     'location': job_data.get('location', '') if job_data else '',
+                    'description': job_data.get('description', '') if job_data else '',
                     'job_url': job_data.get('job_url', '') if job_data else '',
                     'source': job_data.get('source', '') if job_data else '',
                     'posted_date': job_data.get('posted_date', '') if job_data else '',
-                    'match_score': match.get('score', 0.0),
-                    'matched_skills': match.get('matched_skills', [])
+                    'application_deadline': job_data.get('application_deadline', '') if job_data else '',
+                    'salary_range': job_data.get('salary_range', '') if job_data else '',
+                    'employment_type': job_data.get('employment_type', '') if job_data else '',
+                    'match_score': score,
+                    'matched_skills': matched_skills,
+                    'score_breakdown': score_breakdown
                 })
             
             return Response({
@@ -226,8 +240,8 @@ class ApplicationViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Status is required'}, status=status.HTTP_400_BAD_REQUEST)
         
         manager = ApplicationManager()
-        result = manager.update_status(
-            app_id=application.id,
+        result = manager.update_application_status(
+            application_id=application.id,
             status=new_status,
             notes=notes
         )

@@ -3,7 +3,7 @@ requests==2.31.0
 selenium==4.15.2
 python-dotenv==1.0.0
 webdriver-manager==4.0.1
-feedparser==6.0.10
+feedparser==6.0.12
 django==5.2.8
 djangorestframework==3.16.1
 django-cors-headers==4.9.0

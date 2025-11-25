@@ -213,6 +213,56 @@ curl http://localhost:8000/api/dashboard/
 }
 ```
 
+**CV-to-Job Matching Algorithm:**
+
+The matching algorithm uses a sophisticated scoring system to match CVs with job postings:
+
+1. **Title Matching (34 points)**: Compares meaningful words from the CV title with the job title
+   - Extracts whole words only (3+ characters)
+   - Filters out common stop words (e.g., "the", "and", "with", "from")
+   - Calculates percentage of matching words
+
+2. **Description Matching (33 points)**: Compares meaningful words from CV content with job description
+   - Extracts whole words only (3+ characters)
+   - Filters out stop words
+   - Calculates percentage of matching words
+
+3. **Skill Matching (33 points)**: Matches CV skills with job requirements
+   - Uses whole-word matching to prevent false positives
+   - Example: "Java" will NOT match "JavaScript"
+   - Example: "React" will NOT match "Reactive"
+   - Calculates percentage of CV skills found in job description
+
+**Key Features:**
+- **Whole-word matching**: Prevents partial matches (e.g., "Java" won't match "JavaScript")
+- **Stop word filtering**: Ignores common words like "the", "and", "with", "from", etc.
+- **Balanced scoring**: Equal weight given to title, description, and skills
+- **Detailed breakdown**: Returns score breakdown for transparency
+
+**Response Format:**
+```json
+{
+  "cv_id": 1,
+  "cv_title": "Software Engineer CV",
+  "matches": [
+    {
+      "job_id": 5,
+      "job_title": "Senior Python Developer",
+      "company_name": "Tech Corp",
+      "location": "Remote",
+      "match_score": 78.5,
+      "matched_skills": ["python", "django", "react"],
+      "score_breakdown": {
+        "title_keywords": 25.5,
+        "description_keywords": 28.0,
+        "skill_matches": 25.0
+      }
+    }
+  ],
+  "total_matches": 10
+}
+```
+
 ### Applications
 
 - `GET /api/applications/` - List all applications

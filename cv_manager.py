@@ -113,14 +113,53 @@ class CVManager:
             return None
     
     def match_jobs(self, cv_id: int, limit: int = 10) -> List[Dict]:
-        """Match a CV with jobs based on skills and keywords."""
+        """Match a CV with jobs based on skills and keywords with improved algorithm."""
         cv = self.get_cv(cv_id)
         if not cv:
             print(f"CV with ID {cv_id} not found.")
             return []
         
-        # Extract keywords from CV
-        cv_text = ' '.join([
+        # Common stop words to filter out
+        STOP_WORDS = {
+            'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from',
+            'has', 'he', 'in', 'is', 'it', 'its', 'of', 'on', 'that', 'the',
+            'to', 'was', 'will', 'with', 'have', 'this', 'these', 'they',
+            'them', 'their', 'there', 'what', 'which', 'who', 'when', 'where',
+            'why', 'how', 'can', 'could', 'should', 'would', 'may', 'might',
+            'must', 'shall', 'about', 'above', 'after', 'again', 'against',
+            'all', 'am', 'any', 'because', 'been', 'before', 'being', 'below',
+            'both', 'but', 'did', 'do', 'does', 'doing', 'during', 'each',
+            'few', 'had', 'has', 'have', 'having', 'her', 'here', 'hers',
+            'herself', 'him', 'himself', 'his', 'how', 'i', 'if', 'into',
+            'more', 'most', 'my', 'myself', 'no', 'nor', 'not', 'now', 'only',
+            'other', 'our', 'ours', 'ourselves', 'out', 'over', 'own', 'same',
+            'she', 'so', 'some', 'such', 'than', 'that', 'theirs', 'then',
+            'there', 'these', 'they', 'this', 'those', 'through', 'too', 'under',
+            'until', 'very', 'we', 'were', 'what', 'when', 'where', 'while',
+            'you', 'your', 'yours', 'yourself', 'yourselves'
+        }
+        
+        def extract_meaningful_words(text):
+            """Extract meaningful words (whole words only, no stop words, min 3 chars)."""
+            if not text:
+                return set()
+            # Extract whole words only (word boundaries)
+            words = re.findall(r'\b[a-z]{3,}\b', text.lower())
+            # Filter out stop words and return unique set
+            return {w for w in words if w not in STOP_WORDS and len(w) >= 3}
+        
+        def whole_word_match(term, text):
+            """Check if term appears as a whole word in text (not as substring)."""
+            if not term or not text:
+                return False
+            # Use word boundaries to ensure whole word match
+            pattern = r'\b' + re.escape(term.lower()) + r'\b'
+            return bool(re.search(pattern, text.lower()))
+        
+        # Extract CV content
+        cv_title = (cv.get('title') or '').lower()
+        cv_description = (cv.get('description') or '').lower()
+        cv_content = ' '.join([
             cv.get('title') or '',
             cv.get('content') or '',
             cv.get('skills') or '',
@@ -128,10 +167,16 @@ class CVManager:
             cv.get('experience') or ''
         ]).lower()
         
-        # Extract skills (simple keyword extraction)
+        # Extract skills (whole words only, cleaned)
         cv_skills = set()
         if cv.get('skills'):
-            cv_skills = set([s.strip().lower() for s in cv['skills'].split(',')])
+            skills_list = [s.strip().lower() for s in cv['skills'].split(',')]
+            # Filter out empty and very short skills
+            cv_skills = {s for s in skills_list if len(s) >= 2 and s not in STOP_WORDS}
+        
+        # Extract meaningful words from CV (for title and description matching)
+        cv_title_words = extract_meaningful_words(cv_title)
+        cv_desc_words = extract_meaningful_words(cv_content)
         
         # Get all jobs
         cursor = self.conn.cursor()
@@ -140,54 +185,58 @@ class CVManager:
         
         matches = []
         for job in jobs:
-            # Calculate matching score
-            job_text = ' '.join([
-                job.get('title') or '',
-                job.get('description') or '',
-                job.get('company_name') or ''
-            ]).lower()
+            job_title = (job.get('title') or '').lower()
+            job_description = (job.get('description') or '').lower()
+            job_text = f"{job_title} {job_description}".lower()
             
             score = 0.0
             matched_skills = []
+            score_breakdown = {
+                'title_keywords': 0.0,
+                'description_keywords': 0.0,
+                'skill_matches': 0.0
+            }
             
-            # Check for skill matches
+            # 1. Title matching (34 points)
+            if job_title:
+                job_title_words = extract_meaningful_words(job_title)
+                if job_title_words:
+                    # Count how many CV title words appear in job title
+                    matching_title_words = job_title_words.intersection(cv_title_words)
+                    title_score = (len(matching_title_words) / len(job_title_words)) * 34
+                    score_breakdown['title_keywords'] = round(title_score, 2)
+                    score += title_score
+            
+            # 2. Description matching (33 points)
+            if job_description:
+                job_desc_words = extract_meaningful_words(job_description)
+                if job_desc_words:
+                    # Count how many CV words appear in job description
+                    matching_desc_words = job_desc_words.intersection(cv_desc_words)
+                    desc_score = (len(matching_desc_words) / len(job_desc_words)) * 33
+                    score_breakdown['description_keywords'] = round(desc_score, 2)
+                    score += desc_score
+            
+            # 3. Skill matching (33 points) - whole word matching only
             if cv_skills:
                 job_skills_mentioned = 0
                 for skill in cv_skills:
-                    if skill in job_text:
+                    # Use whole word matching to avoid partial matches
+                    if whole_word_match(skill, job_text):
                         job_skills_mentioned += 1
                         matched_skills.append(skill)
                 
                 if cv_skills:
-                    score += (job_skills_mentioned / len(cv_skills)) * 50
-            
-            # Check for keyword matches in title and description
-            title_words = set(re.findall(r'\b\w+\b', job.get('title', '').lower()))
-            cv_words = set(re.findall(r'\b\w+\b', cv_text))
-            common_words = title_words.intersection(cv_words)
-            
-            if title_words:
-                title_score = (len(common_words) / len(title_words)) * 30
-                score += title_score
-            
-            # Check for company or industry matches
-            if job.get('company_name') and job['company_name'].lower() in cv_text:
-                score += 10
-            
-            if job.get('description'):
-                desc_words = set(re.findall(r'\b\w{4,}\b', job['description'].lower()))
-                cv_desc_words = set(re.findall(r'\b\w{4,}\b', cv_text))
-                common_desc_words = desc_words.intersection(cv_desc_words)
-                
-                if desc_words:
-                    desc_score = (len(common_desc_words) / len(desc_words)) * 10
-                    score += desc_score
+                    skill_score = (job_skills_mentioned / len(cv_skills)) * 33
+                    score_breakdown['skill_matches'] = round(skill_score, 2)
+                    score += skill_score
             
             if score > 0:
                 matches.append({
                     'job': job,
                     'score': round(score, 2),
-                    'matched_skills': matched_skills
+                    'matched_skills': matched_skills,
+                    'score_breakdown': score_breakdown
                 })
         
         # Sort by score and return top matches

@@ -243,7 +243,22 @@ class RemoteOKScraper(JobScraper):
                     # Extract job information
                     title = job_data.get('position', '').strip()
                     company_name = job_data.get('company', 'Unknown').strip()
-                    job_url = f"{self.base_url}{job_data.get('url', '')}" if job_data.get('url') else self.base_url
+                    
+                    # Construct job URL - handle both absolute and relative URLs
+                    url_from_api = job_data.get('url', '')
+                    if url_from_api:
+                        if url_from_api.startswith('http://') or url_from_api.startswith('https://'):
+                            # Already a full URL, use as-is
+                            job_url = url_from_api
+                        elif url_from_api.startswith('/'):
+                            # Relative URL starting with /
+                            job_url = f"{self.base_url}{url_from_api}"
+                        else:
+                            # Relative URL without leading /
+                            job_url = f"{self.base_url}/{url_from_api}"
+                    else:
+                        # Fallback to base URL
+                        job_url = self.base_url
                     
                     # RemoteOK jobs are all remote
                     location_text = 'Remote'

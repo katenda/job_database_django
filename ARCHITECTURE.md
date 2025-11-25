@@ -453,54 +453,78 @@ Output: list of job dictionaries
 ### 2. CV-to-Job Matching Algorithm
 
 ```python
-Algorithm: Match_CV_To_Jobs
+Algorithm: Match_CV_To_Jobs (Improved Version)
 Input: cv_id, limit
-Output: sorted list of job matches with scores
+Output: sorted list of job matches with scores and breakdown
 
-1. Load CV data:
+1. Define stop words set (common words to filter):
+   STOP_WORDS = {'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 
+                 'from', 'has', 'he', 'in', 'is', 'it', 'its', 'of', 'on', 
+                 'that', 'the', 'to', 'was', 'will', 'with', 'have', 
+                 'this', 'these', 'they', 'them', 'their', ...}
+
+2. Helper function: extract_meaningful_words(text):
+   - Extract whole words only using regex: \b[a-z]{3,}\b
+   - Filter out stop words
+   - Return set of unique meaningful words (min 3 chars)
+
+3. Helper function: whole_word_match(term, text):
+   - Use word boundaries (\b) to ensure whole word match
+   - Prevents partial matches (e.g., "Java" won't match "JavaScript")
+   - Returns True if term appears as complete word in text
+
+4. Load CV data:
    - title, content, skills, education, experience
-   - Combine into cv_text (normalized to lowercase)
+   - Extract cv_title_words = extract_meaningful_words(cv_title)
+   - Extract cv_desc_words = extract_meaningful_words(cv_content)
    - Parse skills (comma-separated) into cv_skills set
+   - Filter skills: min 2 chars, not in STOP_WORDS
 
-2. Load all jobs from database
+5. Load all jobs from database
 
-3. For each job:
-   a. Initialize score = 0.0
-   b. Combine job title + description + company into job_text
+6. For each job:
+   a. Initialize score = 0.0, score_breakdown = {}
+   b. Extract job_title, job_description
+   c. Combine into job_text for skill matching
    
-   c. Skill Match Score (50% weight):
-      - Count how many cv_skills appear in job_text
-      - skill_match_ratio = matched_skills / total_cv_skills
-      - score += skill_match_ratio × 50
+   d. Title Match Score (34 points):
+      - job_title_words = extract_meaningful_words(job_title)
+      - matching_title_words = job_title_words ∩ cv_title_words
+      - title_score = (len(matching_title_words) / len(job_title_words)) × 34
+      - score += title_score
+      - score_breakdown['title_keywords'] = title_score
    
-   d. Title Match Score (30% weight):
-      - Extract words from job title (regex: \b\w+\b)
-      - Extract words from cv_text
-      - Find intersection (common words)
-      - title_ratio = common_words / total_title_words
-      - score += title_ratio × 30
+   e. Description Match Score (33 points):
+      - job_desc_words = extract_meaningful_words(job_description)
+      - matching_desc_words = job_desc_words ∩ cv_desc_words
+      - desc_score = (len(matching_desc_words) / len(job_desc_words)) × 33
+      - score += desc_score
+      - score_breakdown['description_keywords'] = desc_score
    
-   e. Company Match Bonus (10 points fixed):
-      - If company_name.lower() in cv_text:
-        score += 10
-   
-   f. Description Match Score (10% weight):
-      - Extract long words (4+ chars) from job description
-      - Extract long words from cv_text
-      - Find intersection
-      - desc_ratio = common_words / total_desc_words
-      - score += desc_ratio × 10
+   f. Skill Match Score (33 points):
+      - For each skill in cv_skills:
+          if whole_word_match(skill, job_text):
+              matched_skills.append(skill)
+      - skill_score = (len(matched_skills) / len(cv_skills)) × 33
+      - score += skill_score
+      - score_breakdown['skill_matches'] = skill_score
    
    g. If score > 0:
-      - Append {job, score, matched_skills} to matches
+      - Append {job, score, matched_skills, score_breakdown} to matches
 
-4. Sort matches by score (descending)
+7. Sort matches by score (descending)
 
-5. Update CV matching_score with best match
+8. Update CV matching_score with best match
 
-6. Return top N matches (limit)
+9. Return top N matches (limit)
 
 Complexity: O(n × m) where n = jobs, m = avg job text length
+
+Key Improvements:
+- Whole-word matching prevents false positives (e.g., "Java" ≠ "JavaScript")
+- Stop word filtering removes noise from common words
+- Balanced scoring: Title (34%), Description (33%), Skills (33%)
+- Detailed score breakdown for transparency
 ```
 
 ### 3. Application Statistics Algorithm
